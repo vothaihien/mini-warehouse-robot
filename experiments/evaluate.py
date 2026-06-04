@@ -8,6 +8,7 @@ from envs.custom_env import WarehouseEnv
 from agents.q_learning import QLearningAgent
 from agents.double_q_learning import DoubleQLearningAgent
 from agents.sarsa import SarsaAgent
+from agents.heuristic_agent import HeuristicAgent
 
 def evaluate(agent_type, episodes=100):
     env = WarehouseEnv()
@@ -22,6 +23,8 @@ def evaluate(agent_type, episodes=100):
     elif agent_type == 'sarsa':
         agent = SarsaAgent(env.n_states, env.n_actions)
         agent.Q = np.load(f"models/{agent_type}_q.npy")
+    elif agent_type == 'heuristic':
+        agent = HeuristicAgent(env)
     else:
         raise ValueError("Unknown agent")
         
@@ -36,7 +39,10 @@ def evaluate(agent_type, episodes=100):
         reward_sum = 0
         
         while not (terminal or truncated):
-            action = np.argmax(agent.get_q_values()[state]) # Pure greedy
+            if agent_type == 'heuristic':
+                action = agent.choose_action(state)
+            else:
+                action = np.argmax(agent.get_q_values()[state]) # Pure greedy
             next_state, reward, terminal, truncated, _ = env.step(action)
             state = next_state
             reward_sum += reward
@@ -53,6 +59,6 @@ def evaluate(agent_type, episodes=100):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--agent', type=str, required=True, choices=['q_learning', 'double_q', 'sarsa'])
+    parser.add_argument('--agent', type=str, required=True, choices=['q_learning', 'double_q', 'sarsa', 'heuristic'])
     args = parser.parse_args()
     evaluate(args.agent)
