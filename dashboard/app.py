@@ -1,5 +1,8 @@
+# pyrefly: ignore [missing-import]
 import streamlit as st
+# pyrefly: ignore [missing-import]
 import numpy as np
+# pyrefly: ignore [missing-import]
 import matplotlib.pyplot as plt
 import seaborn as sns
 import time
@@ -11,6 +14,9 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from envs.custom_env import WarehouseEnv
 from agents.double_q_learning import DoubleQLearningAgent
+from agents.q_learning import QLearningAgent
+from agents.sarsa import SarsaAgent
+from agents.heuristic_agent import HeuristicAgent
 
 # ==========================================
 # PAGE CONFIGURATION & STYLING
@@ -53,28 +59,50 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-st.markdown("<div class='main-header'>🤖 Kho hàng Mini: Thuật toán Double Q-Learning</div>", unsafe_allow_html=True)
-st.markdown("<div class='sub-header'>Báo cáo thực nghiệm & Mô phỏng tự động hóa quá trình lấy và giao hàng</div>", unsafe_allow_html=True)
+st.markdown("<div class='main-header'>🤖 Kho hàng Mini: Mô phỏng Robot Tự Động</div>", unsafe_allow_html=True)
+st.markdown("<div class='sub-header'>So sánh hiệu năng giữa thuật toán Heuristic Agent và Reinforcement Learning</div>", unsafe_allow_html=True)
 
 # ==========================================
 # SIDEBAR CONTROLS
 # ==========================================
 with st.sidebar:
     st.image("https://cdn-icons-png.flaticon.com/512/2830/2830305.png", width=100)
-    st.markdown("### ⚙️ Cấu hình Hyperparameters")
     
-    alpha = st.slider("Tốc độ học (Alpha - α)", 0.01, 1.0, 0.1, help="Kiểm soát mức độ cập nhật thông tin mới.")
-    gamma = st.slider("Hệ số chiết khấu (Gamma - γ)", 0.1, 0.99, 0.95, help="Kiểm soát tầm nhìn dài hạn của Agent.")
+    st.markdown("### 🤖 Chọn Thuật toán")
+    agent_type = st.selectbox(
+        "Thuật toán",
+        ["Double Q-Learning", "Q-Learning", "SARSA", "Heuristic Agent"],
+        index=0
+    )
     
-    st.markdown("### 🎲 Khám phá (Epsilon-Greedy)")
-    eps_start = st.slider("Epsilon bắt đầu", 0.1, 1.0, 1.0)
-    eps_end = st.slider("Epsilon kết thúc", 0.01, 0.5, 0.05)
-    
-    st.markdown("### 🚀 Huấn luyện")
-    episodes = st.number_input("Số lượng Episodes", 100, 20000, 2000, step=100)
-    
+    if agent_type != "Heuristic Agent":
+        st.markdown("### ⚙️ Cấu hình Hyperparameters")
+        alpha = st.slider("Tốc độ học (Alpha - α)", 0.01, 1.0, 0.1, help="Kiểm soát mức độ cập nhật thông tin mới.")
+        gamma = st.slider("Hệ số chiết khấu (Gamma - γ)", 0.1, 0.99, 0.95, help="Kiểm soát tầm nhìn dài hạn của Agent.")
+        
+        st.markdown("### 🎲 Khám phá (Epsilon-Greedy)")
+        eps_start = st.slider("Epsilon bắt đầu", 0.1, 1.0, 1.0)
+        eps_end = st.slider("Epsilon kết thúc", 0.01, 0.5, 0.05)
+        
+        st.markdown("### 🚀 Huấn luyện")
+        episodes = st.number_input("Số lượng Episodes", 100, 20000, 2000, step=100)
+    else:
+        st.markdown("### 🚀 Đánh giá")
+        episodes = st.number_input("Số lượng Episodes Đánh giá", 10, 500, 100, step=10)
+        alpha = 0.1
+        gamma = 0.95
+        eps_start = 1.0
+        eps_end = 0.05
+        
     st.markdown("---")
-    st.info("💡 **Double Q-Learning** duy trì 2 bảng Q độc lập để khắc phục lỗi đánh giá cao quá mức (Maximization Bias) ở Q-Learning tiêu chuẩn.")
+    if agent_type == "Double Q-Learning":
+        st.info("💡 **Double Q-Learning** duy trì 2 bảng Q độc lập để khắc phục lỗi đánh giá cao quá mức (Maximization Bias) ở Q-Learning tiêu chuẩn.")
+    elif agent_type == "Q-Learning":
+        st.info("💡 **Q-Learning** là thuật toán học tăng cường Off-policy TD Control tiêu chuẩn sử dụng hành động tốt nhất để cập nhật bảng Q.")
+    elif agent_type == "SARSA":
+        st.info("💡 **SARSA** là thuật toán học tăng cường On-policy TD Control cập nhật bảng Q dựa trên hành động thực tế tiếp theo được chọn.")
+    elif agent_type == "Heuristic Agent":
+        st.info("💡 **Heuristic Agent** sử dụng thuật toán tìm đường BFS để di chuyển theo lộ trình ngắn nhất tối ưu tránh kệ sách mà không cần huấn luyện.")
 
 env = WarehouseEnv()
 
@@ -99,11 +127,26 @@ with tab_train:
     with col2:
         dropoff_id = st.selectbox("🎯 Vị trí trả hàng (Dropoff)", [0, 1, 2], index=1)
     
-    if st.button("🚀 Bắt đầu Huấn luyện Agent", use_container_width=True, type="primary"):
-        with st.spinner(f"Đang huấn luyện Double Q-Learning trong {episodes} episodes..."):
-            agent = DoubleQLearningAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
+    if agent_type == "Heuristic Agent":
+        btn_label = "🚀 Bắt đầu Đánh giá Heuristic Agent"
+        spinner_msg = f"Đang mô phỏng Heuristic Agent trong {episodes} episodes..."
+    else:
+        btn_label = f"🚀 Bắt đầu Huấn luyện {agent_type} Agent"
+        spinner_msg = f"Đang huấn luyện {agent_type} trong {episodes} episodes..."
+
+    if st.button(btn_label, use_container_width=True, type="primary"):
+        with st.spinner(spinner_msg):
+            if agent_type == "Double Q-Learning":
+                agent = DoubleQLearningAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
+            elif agent_type == "Q-Learning":
+                agent = QLearningAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
+            elif agent_type == "SARSA":
+                agent = SarsaAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
+            elif agent_type == "Heuristic Agent":
+                agent = HeuristicAgent(env)
+                
             rewards_history = []
-            successes = 0
+            episode_successes = []
             
             progress_bar = st.progress(0)
             
@@ -118,19 +161,36 @@ with tab_train:
                 terminal = False
                 truncated = False
                 
-                eps = eps_start - (eps_start - eps_end) * (ep / episodes)
+                # SARSA needs next action initialized
+                if agent_type == "SARSA":
+                    eps = eps_start - (eps_start - eps_end) * (ep / episodes)
+                    action = agent.choose_action(state, eps)
                 
                 while not (terminal or truncated):
-                    action = agent.choose_action(state, eps)
+                    if agent_type == "Heuristic Agent":
+                        action = agent.choose_action(state)
+                    elif agent_type == "SARSA":
+                        # action is already set
+                        pass
+                    else: # Double Q-Learning or Q-Learning
+                        eps = eps_start - (eps_start - eps_end) * (ep / episodes)
+                        action = agent.choose_action(state, eps)
+                        
                     next_state, reward, terminal, truncated, info = env.step(action)
-                    agent.update(state, action, reward, next_state, terminal)
                     
+                    if agent_type == "Double Q-Learning" or agent_type == "Q-Learning":
+                        agent.update(state, action, reward, next_state, terminal)
+                    elif agent_type == "SARSA":
+                        eps = eps_start - (eps_start - eps_end) * (ep / episodes)
+                        next_action = agent.choose_action(next_state, eps)
+                        agent.update(state, action, reward, next_state, next_action, terminal)
+                        action = next_action
+                        
                     state = next_state
                     total_reward += reward
                     
                 rewards_history.append(total_reward)
-                if terminal:
-                    successes += 1
+                episode_successes.append(1 if terminal else 0)
                 
                 if ep % max(1, episodes // 100) == 0:
                     progress_bar.progress(ep / episodes)
@@ -139,11 +199,14 @@ with tab_train:
             st.session_state.agent = agent
             st.session_state.train_rewards = rewards_history
             
-            # Tính success rate của 100 episode cuối
-            recent_success = sum([1 for r in rewards_history[-100:] if r > 0]) # rough estimate based on positive reward
-            st.session_state.success_rate = recent_success
+            # Tính success rate của 100 (hoặc tất cả nếu ít hơn 100) episode cuối
+            eval_window = min(100, len(episode_successes))
+            st.session_state.success_rate = int((sum(episode_successes[-eval_window:]) / eval_window) * 100)
             
-            st.success("✨ Huấn luyện thành công!")
+            if agent_type == "Heuristic Agent":
+                st.success("✨ Đánh giá hoàn tất!")
+            else:
+                st.success("✨ Huấn luyện thành công!")
 
     if st.session_state.train_rewards:
         st.markdown("### Phân tích Hiệu suất")
@@ -186,7 +249,7 @@ with tab_policy:
         st.warning("⚠️ Vui lòng huấn luyện Agent trước để có thể xem Policy!")
     else:
         st.markdown("### Bản đồ chiến lược di chuyển tối ưu")
-        st.write("Biểu đồ này chỉ ra hành động tốt nhất mà thuật toán Double Q-Learning quyết định tại mỗi ô trên bản đồ.")
+        st.write("Biểu đồ này chỉ ra hành động tốt nhất mà thuật toán quyết định tại mỗi ô trên bản đồ.")
         
         action_symbols = {0: '↑', 1: '→', 2: '↓', 3: '←', 4: '📦 P', 5: '📥 D'}
         
@@ -198,11 +261,14 @@ with tab_policy:
                         policy[r, c] = -1
                     else:
                         state = env.encode_state(r, c, has_item, pickup_id, dropoff_id)
-                        q_values = st.session_state.agent.get_q_values()[state]
-                        if np.max(q_values) == 0 and np.min(q_values) == 0:
-                            policy[r, c] = -2
+                        if isinstance(st.session_state.agent, HeuristicAgent):
+                            policy[r, c] = st.session_state.agent.choose_action(state)
                         else:
-                            policy[r, c] = np.argmax(q_values)
+                            q_values = st.session_state.agent.get_q_values()[state]
+                            if np.max(q_values) == 0 and np.min(q_values) == 0:
+                                policy[r, c] = -2
+                            else:
+                                policy[r, c] = np.argmax(q_values)
             return policy
 
         def plot_premium_heatmap(policy, title, is_item_held):
@@ -383,8 +449,10 @@ with tab_demo:
                 while not (terminal or truncated) and step < 60:
                     grid_placeholder.markdown(render_html_grid(env, step, tot_reward), unsafe_allow_html=True)
                     
-                    q_values = st.session_state.agent.get_q_values()[state]
-                    action = np.argmax(q_values)
+                    if isinstance(st.session_state.agent, HeuristicAgent):
+                        action = st.session_state.agent.choose_action(state)
+                    else:
+                        action = st.session_state.agent.choose_action(state, epsilon=0.0)
                     
                     next_state, reward, terminal, truncated, info = env.step(action)
                     
