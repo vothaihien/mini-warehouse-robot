@@ -1,19 +1,22 @@
+# pyrefly: ignore [missing-import]
 import numpy as np
-from collections import deque
+import heapq
 
 class HeuristicAgent:
     """
     A heuristic agent that moves towards the pickup zone if it doesn't have an item,
-    and towards the dropoff zone if it has an item, using BFS pathfinding to avoid shelves.
+    and towards the dropoff zone if it has an item, using A* pathfinding with Manhattan
+    distance heuristic to avoid shelves.
     It finds the shortest path considering the obstacles (shelves) and grid boundaries.
     """
     def __init__(self, env):
         self.env = env # Needs environment reference to decode state and get targets
         
-    def _bfs_next_action(self, start_r, start_c, target_r, target_c):
+    def _manhattan_next_action(self, start_r, start_c, target_r, target_c):
         """
-        Finds the shortest path from (start_r, start_c) to (target_r, target_c) using BFS,
-        avoiding boundaries and shelves. Returns the first action of that path.
+        Finds the shortest path from (start_r, start_c) to (target_r, target_c) using A* search
+        with Manhattan distance heuristic, avoiding boundaries and shelves.
+        Returns the first action of that path.
         """
         if start_r == target_r and start_c == target_c:
             return None
@@ -26,12 +29,26 @@ class HeuristicAgent:
             (3, 0, -1)   # left
         ]
         
-        queue = deque([(start_r, start_c, [])])
-        visited = {(start_r, start_c)}
+        def manhattan_distance(r1, c1, r2, c2):
+            return abs(r1 - r2) + abs(c1 - c2)
+            
+        # Priority queue stores: (f_score, g_score, unique_id, curr_r, curr_c, path)
+        # We use a simple counter to avoid comparison of lists/tuples in heapq
+        counter = 0
+        start_h = manhattan_distance(start_r, start_c, target_r, target_c)
+        queue = [(start_h, 0, counter, start_r, start_c, [])]
+        
+        g_scores = {(start_r, start_c): 0}
         
         while queue:
-            curr_r, curr_c, path = queue.popleft()
+            f, g, _, curr_r, curr_c, path = heapq.heappop(queue)
             
+            if curr_r == target_r and curr_c == target_c:
+                return path[0]
+                
+            if g > g_scores.get((curr_r, curr_c), float('inf')):
+                continue
+                
             for action_idx, dr, dc in actions:
                 next_r = curr_r + dr
                 next_c = curr_c + dc
@@ -42,17 +59,15 @@ class HeuristicAgent:
                 # Check shelves (obstacles)
                 if (next_r, next_c) in self.env.shelves:
                     continue
-                # Check visited
-                if (next_r, next_c) in visited:
-                    continue
                     
-                new_path = path + [action_idx]
-                if next_r == target_r and next_c == target_c:
-                    return new_path[0]
+                next_g = g + 1
+                if next_g < g_scores.get((next_r, next_c), float('inf')):
+                    g_scores[(next_r, next_c)] = next_g
+                    next_h = manhattan_distance(next_r, next_c, target_r, target_c)
+                    next_f = next_g + next_h
+                    counter += 1
+                    heapq.heappush(queue, (next_f, next_g, counter, next_r, next_c, path + [action_idx]))
                     
-                visited.add((next_r, next_c))
-                queue.append((next_r, next_c, new_path))
-                
         # Fallback if no path is found (e.g. if target is unreachable)
         dr = target_r - start_r
         dc = target_c - start_c
@@ -76,8 +91,8 @@ class HeuristicAgent:
             else:
                 return 5 # drop
                 
-        # Otherwise, find the next step using BFS
-        return self._bfs_next_action(r, c, target_r, target_c)
+        # Otherwise, find the next step using A* with Manhattan distance
+        return self._manhattan_next_action(r, c, target_r, target_c)
             
     def update(self, *args, **kwargs):
         pass # Heuristic agent doesn't learn
