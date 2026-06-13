@@ -4,19 +4,23 @@ Dự án môn học máy nâng cao.
 
 ## Hướng dẫn chạy ứng dụng
 
-### 1. Kích hoạt môi trường ảo (venv)
-- **Windows**:
+### 1. Tạo và kích hoạt môi trường ảo (venv)
+- **Tạo môi trường ảo**:
   ```bash
-  .venv\Scripts\activate
+  python -m venv .venv
   ```
-- **Linux/macOS**:
+- **Kích hoạt trên Windows (PowerShell/CMD)**:
+  ```powershell
+  .\.venv\Scripts\activate
+  ```
+- **Kích hoạt trên Linux/macOS**:
   ```bash
   source .venv/bin/activate
   ```
 
 ### 2. Cài đặt thư viện
 ```bash
-pip install numpy matplotlib seaborn streamlit pyyaml
+pip install numpy matplotlib seaborn streamlit pyyaml pytest
 ```
 
 ### 3. Chạy giao diện trực quan (Dashboard)
@@ -26,10 +30,10 @@ streamlit run dashboard/app.py
 
 ### 4. Huấn luyện Agent
 ```bash
-python experiments/train.py --agent <q_learning|double_q|sarsa> --episodes 2000
+python experiments/train.py --agent <q_learning|double_q|sarsa|random> --episodes 2000
 ```
 
 ### 5. Đánh giá Agent
 ```bash
-python experiments/evaluate.py --agent <q_learning|double_q|sarsa>
+python experiments/evaluate.py --agent <q_learning|double_q|sarsa|heuristic|random>
 ```

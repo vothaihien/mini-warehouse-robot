@@ -17,6 +17,7 @@ from agents.double_q_learning import DoubleQLearningAgent
 from agents.q_learning import QLearningAgent
 from agents.sarsa import SarsaAgent
 from agents.heuristic_agent import HeuristicAgent
+from agents.random_agent import RandomAgent
 
 # ==========================================
 # PAGE CONFIGURATION & STYLING
@@ -104,9 +105,9 @@ with st.sidebar:
 
     st.markdown("### 🤖 Thuật toán")
     agent_type = st.selectbox("Chọn Agent",
-                              ["Double Q-Learning", "Q-Learning", "SARSA", "Heuristic Agent"], index=0)
+                              ["Double Q-Learning", "Q-Learning", "SARSA", "Heuristic Agent", "Random Agent"], index=0)
 
-    if agent_type != "Heuristic Agent":
+    if agent_type not in ["Heuristic Agent", "Random Agent"]:
         st.markdown("### ⚙️ Hyperparameters")
         alpha     = st.slider("Tốc độ học (α)",       0.01, 1.0,  0.1)
         gamma     = st.slider("Hệ số chiết khấu (γ)", 0.1,  0.99, 0.95)
@@ -144,6 +145,7 @@ with tab_train:
             elif agent_type == "Q-Learning":        agent = QLearningAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
             elif agent_type == "SARSA":             agent = SarsaAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
             elif agent_type == "Heuristic Agent":   agent = HeuristicAgent(env)
+            elif agent_type == "Random Agent":      agent = RandomAgent(n_actions=6)
 
             rewards_history, episode_successes = [], []
             progress_bar = st.progress(0)
@@ -159,7 +161,7 @@ with tab_train:
                     action = agent.choose_action(state, eps)
 
                 while not (terminal or truncated):
-                    if agent_type == "Heuristic Agent":
+                    if agent_type in ["Heuristic Agent", "Random Agent"]:
                         action = agent.choose_action(state)
                     elif agent_type != "SARSA":
                         eps    = eps_start - (eps_start - eps_end) * (ep / episodes)
@@ -206,7 +208,7 @@ with tab_train:
                 
                 while not (term or trunc):
                     # KHÔNG KHÁM PHÁ (EPSILON = 0.0) THEO ĐÚNG YÊU CẦU CỦA THẦY
-                    if agent_type == "Heuristic Agent":
+                    if agent_type in ["Heuristic Agent", "Random Agent"]:
                         action = agent.choose_action(state)
                     else:
                         action = agent.choose_action(state, epsilon=0.0)
@@ -294,6 +296,8 @@ with tab_policy:
                                                  st.session_state.dropoff_id)
                         if isinstance(st.session_state.agent, HeuristicAgent):
                             policy[r, c] = st.session_state.agent.choose_action(state)
+                        elif isinstance(st.session_state.agent, RandomAgent):
+                            policy[r, c] = -2  # Hiển thị dấu hỏi
                         else:
                             q_values = st.session_state.agent.get_q_values()[state]
                             if np.max(q_values) == 0 and np.min(q_values) == 0:
@@ -589,7 +593,7 @@ with tab_demo:
                     render_html_grid(env, step, tot_reward),
                     unsafe_allow_html=True)
 
-                if isinstance(st.session_state.agent, HeuristicAgent):
+                if isinstance(st.session_state.agent, (HeuristicAgent, RandomAgent)):
                     action = st.session_state.agent.choose_action(state)
                 else:
                     action = st.session_state.agent.choose_action(state, epsilon=0.0)
