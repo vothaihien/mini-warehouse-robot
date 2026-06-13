@@ -8,6 +8,7 @@ from envs.custom_env import WarehouseEnv
 from agents.q_learning import QLearningAgent
 from agents.double_q_learning import DoubleQLearningAgent
 from agents.sarsa import SarsaAgent
+from agents.random_agent import RandomAgent
 
 def train_agent(agent_type, episodes, alpha, gamma, eps_start, eps_end):
     env = WarehouseEnv()
@@ -18,6 +19,8 @@ def train_agent(agent_type, episodes, alpha, gamma, eps_start, eps_end):
         agent = DoubleQLearningAgent(env.n_states, env.n_actions, alpha, gamma)
     elif agent_type == 'sarsa':
         agent = SarsaAgent(env.n_states, env.n_actions, alpha, gamma)
+    elif agent_type == 'random':
+        agent = RandomAgent(env.n_actions)
     else:
         raise ValueError("Unknown agent type")
         
@@ -36,7 +39,11 @@ def train_agent(agent_type, episodes, alpha, gamma, eps_start, eps_end):
             action = agent.choose_action(state, eps)
         
         while not (terminal or truncated):
-            if agent_type != 'sarsa':
+            if agent_type == 'sarsa':
+                pass # SARSA already chose next action at the end of last loop step
+            elif agent_type == 'random':
+                action = agent.choose_action(state)
+            else:
                 action = agent.choose_action(state, eps)
                 
             next_state, reward, terminal, truncated, _ = env.step(action)
@@ -62,6 +69,8 @@ def train_agent(agent_type, episodes, alpha, gamma, eps_start, eps_end):
     if agent_type == 'double_q':
         np.save(f"models/{agent_type}_q1.npy", agent.Q1)
         np.save(f"models/{agent_type}_q2.npy", agent.Q2)
+    elif agent_type == 'random':
+        pass # Random agent doesn't have a Q-table
     else:
         np.save(f"models/{agent_type}_q.npy", agent.Q)
         
@@ -70,7 +79,7 @@ def train_agent(agent_type, episodes, alpha, gamma, eps_start, eps_end):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--agent', type=str, required=True, choices=['q_learning', 'double_q', 'sarsa'])
+    parser.add_argument('--agent', type=str, required=True, choices=['q_learning', 'double_q', 'sarsa', 'random'])
     parser.add_argument('--episodes', type=int, default=2000)
     args = parser.parse_args()
     
