@@ -16,7 +16,9 @@ from envs.custom_env import WarehouseEnv
 from agents.double_q_learning import DoubleQLearningAgent
 from agents.q_learning import QLearningAgent
 from agents.sarsa import SarsaAgent
-from agents.heuristic_agent import HeuristicAgent
+from agents.heuristic_agent import HeuristicAgent, BlindHeuristicAgent, StaticPathAgent
+from agents.random_agent import RandomAgent
+
 
 # ==========================================
 # PAGE CONFIGURATION & STYLING
@@ -104,14 +106,23 @@ with st.sidebar:
 
     st.markdown("### 🤖 Thuật toán")
     agent_type = st.selectbox("Chọn Agent",
-                              ["Double Q-Learning", "Q-Learning", "SARSA", "Heuristic Agent"], index=0)
+                              ["Double Q-Learning", "Q-Learning", "SARSA", 
+                               "Heuristic Agent", "Blind Heuristic Agent", "Static Path Agent", "Random Agent"], index=0)
 
-    if agent_type != "Heuristic Agent":
+    # Nhóm các Agent không cần config RL
+    if agent_type not in ["Heuristic Agent", "Blind Heuristic Agent", "Static Path Agent", "Random Agent"]:
         st.markdown("### ⚙️ Hyperparameters")
         alpha     = st.slider("Tốc độ học (α)",       0.01, 1.0,  0.1)
         gamma     = st.slider("Hệ số chiết khấu (γ)", 0.1,  0.99, 0.95)
         eps_start = st.slider("Epsilon bắt đầu",       0.1,  1.0,  1.0)
         eps_end   = st.slider("Epsilon kết thúc",      0.01, 0.5,  0.05)
+
+        decay_strategy = st.selectbox("Cách giảm Epsilon", 
+                                      ["Tuyến tính (Linear)", "Nhân tỷ lệ (Exponential)"])
+        if decay_strategy == "Nhân tỷ lệ (Exponential)":
+            eps_decay = st.slider("Tỷ lệ giảm (Decay Rate)", 0.9000, 0.9999, 0.9995, format="%.4f")
+        else:
+            eps_decay = None
 
         st.markdown("### 🚀 Cấu hình Huấn luyện")
         episodes = st.number_input("Số lượng Episodes", 1000, 50000, 20000, step=1000)
@@ -135,6 +146,17 @@ with tab_train:
     st.info("💡 **Tiêu chuẩn học thuật:** Quá trình huấn luyện này chạy ngẫu nhiên trên toàn bộ "
             "**1152 trạng thái** (không ép vị trí lấy/trả hàng). Đảm bảo Policy sinh ra là tổng quát (Universal).")
 
+    if agent_type not in ["Heuristic Agent", "Random Agent"]:
+        with st.expander("📖 Hướng dẫn chọn Hyperparameters (Dành cho người mới)", expanded=False):
+            st.markdown("""
+            - **Tốc độ học (α - Alpha):** Mức độ Agent chấp nhận thông tin mới. $\\alpha$ cao (vd 0.9) học nhanh nhưng dễ bị chao đảo. $\\alpha$ thấp (vd 0.1) học chậm nhưng chắc chắn.
+            - **Hệ số chiết khấu (γ - Gamma):** Tầm nhìn xa của Agent. $\\gamma$ gần 1 (vd 0.95) giúp Agent chú trọng phần thưởng dài hạn (đến đích). $\\gamma$ gần 0 chỉ quan tâm phần thưởng ăn xổi ngay trước mắt.
+            - **Epsilon (ε):** Tỷ lệ "Khám phá" (đi lung tung tìm đường mới) vs "Khai thác" (đi theo kinh nghiệm). Bắt đầu bằng 1.0 (khám phá 100%), sau đó giảm dần.
+            - **Cách giảm Epsilon:**
+                - *Tuyến tính (Linear):* Giảm đều đặn từ mức Bắt đầu xuống Kết thúc trong suốt số tập huấn luyện.
+                - *Nhân tỷ lệ (Exponential):* Giống thuật toán cơ bản (`eps = eps * decay_rate`). Giảm nhanh ở giai đoạn đầu và hội tụ từ từ ở giai đoạn sau. Khuyên dùng **0.9995**.
+            """)
+
     btn_label = ("🚀 Bắt đầu Đánh giá" if agent_type == "Heuristic Agent"
                  else f"🚀 Bắt đầu Huấn luyện {agent_type}")
 
@@ -144,9 +166,15 @@ with tab_train:
             elif agent_type == "Q-Learning":        agent = QLearningAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
             elif agent_type == "SARSA":             agent = SarsaAgent(n_states=1152, n_actions=6, alpha=alpha, gamma=gamma)
             elif agent_type == "Heuristic Agent":   agent = HeuristicAgent(env)
+            elif agent_type == "Blind Heuristic Agent": agent = BlindHeuristicAgent(env)
+            elif agent_type == "Static Path Agent": agent = StaticPathAgent(env)
+            elif agent_type == "Random Agent":      agent = RandomAgent(n_actions=6)
+            
 
             rewards_history, episode_successes = [], []
             progress_bar = st.progress(0)
+
+            eps = eps_start
 
             for ep in range(episodes):
                 env.reset()
@@ -159,7 +187,7 @@ with tab_train:
                     action = agent.choose_action(state, eps)
 
                 while not (terminal or truncated):
-                    if agent_type == "Heuristic Agent":
+                    if agent_type in ["Heuristic Agent", "Blind Heuristic Agent", "Static Path Agent", "Random Agent"]:
                         action = agent.choose_action(state)
                     elif agent_type != "SARSA":
                         eps    = eps_start - (eps_start - eps_end) * (ep / episodes)
@@ -177,6 +205,14 @@ with tab_train:
 
                     state        = next_state
                     total_reward += reward
+
+                if agent_type not in ["Heuristic Agent", "Blind Heuristic Agent", "Static Path Agent", "Random Agent"]:
+                    if decay_strategy == "Tuyến tính (Linear)":
+                        # Giảm đều đặn theo tỷ lệ của số tập
+                        eps = eps_start - (eps_start - eps_end) * ((ep + 1) / episodes)
+                    else:
+                        # Giảm nhân tỷ lệ giống file q_learning.py
+                        eps = max(eps_end, eps * eps_decay)
 
                 rewards_history.append(total_reward)
                 episode_successes.append(1 if terminal else 0)
@@ -206,7 +242,7 @@ with tab_train:
                 
                 while not (term or trunc):
                     # KHÔNG KHÁM PHÁ (EPSILON = 0.0) THEO ĐÚNG YÊU CẦU CỦA THẦY
-                    if agent_type == "Heuristic Agent":
+                    if agent_type in ["Heuristic Agent", "Blind Heuristic Agent", "Static Path Agent", "Random Agent"]:
                         action = agent.choose_action(state)
                     else:
                         action = agent.choose_action(state, epsilon=0.0)
@@ -292,7 +328,8 @@ with tab_policy:
                         state = env.encode_state(r, c, has_item,
                                                  st.session_state.pickup_id,
                                                  st.session_state.dropoff_id)
-                        if isinstance(st.session_state.agent, HeuristicAgent):
+                        
+                        if isinstance(st.session_state.agent, (HeuristicAgent, BlindHeuristicAgent, StaticPathAgent, RandomAgent)):
                             policy[r, c] = st.session_state.agent.choose_action(state)
                         else:
                             q_values = st.session_state.agent.get_q_values()[state]
@@ -318,6 +355,9 @@ with tab_policy:
                     elif policy[r, c] == -2:
                         ax.text(c+0.5, r+0.5, '?', ha='center', va='center', color='grey')
                     else:
+                        if (r, c) in env.mud_zones:
+                            ax.text(c+0.5, r+0.75, '⚠️', ha='center', va='center', fontsize=9)
+                            
                         ax.text(c+0.5, r+0.5, action_symbols[policy[r, c]],
                                 ha='center', va='center',
                                 color='#B91C1C', fontsize=16, weight='bold')
@@ -377,6 +417,11 @@ with tab_demo:
                 <span><b style="color:#7dd3fc">Vũng nước</b><br>
                 <span style="color:#94a3b8;font-size:12px;">Vùng cấm – không đi qua</span></span>
             </span>
+            <span style="display:flex;align-items:center;gap:6px;color:#e2e8f0;font-size:14px;">
+                <span style="font-size:22px;">⚠️</span>
+                <span><b style="color:#fca5a5">Vùng lầy</b><br>
+                <span style="color:#94a3b8;font-size:12px;">Đi qua được nhưng phạt -8đ</span></span>
+            </span>
         </div>
         """, unsafe_allow_html=True)
 
@@ -399,6 +444,10 @@ with tab_demo:
                     # Kệ hàng → vũng nước đóng băng
                     if (r, c) in env.shelves:
                         st.button("💧", key=f"btn_{r}_{c}",
+                                  disabled=True, use_container_width=True)
+                    
+                    elif (r, c) in env.mud_zones:
+                        st.button("⚠️", key=f"btn_{r}_{c}",
                                   disabled=True, use_container_width=True)
 
                     # Trạm lấy hàng → kho báu
@@ -453,6 +502,14 @@ with tab_demo:
             status_text  = "📦 Đang bê hàng về nhà" if env_state.has_item else "🧝 Đang đi lấy kho báu"
             status_color = "#34d399"                if env_state.has_item else "#93c5fd"
 
+
+            S_MUD = ("width:68px;height:68px;position:relative;"
+                     "border-radius:5px;"
+                     "display:flex;justify-content:center;align-items:center;"
+                     "overflow:hidden;"
+                     "background:linear-gradient(145deg,#efebe9,#d7ccc8,#bcaaa4);"
+                     "border:2px solid #8d6e63;"
+                     "box-sizing:border-box;")
             # ── reusable inline style strings ──
             S_WRAP  = ("display:flex;flex-direction:column;align-items:center;"
                        "font-family:'Segoe UI',system-ui,sans-serif;")
@@ -536,6 +593,7 @@ with tab_demo:
                 for c in range(8):
                     is_robot   = (r == env_state.r   and c == env_state.c)
                     is_shelf   = ((r, c) in env_state.shelves)
+                    is_mud     = ((r, c) in env_state.mud_zones)
                     is_pickup  = ((r, c) == env_state.pickup_zones[env_state.pickup_id])
                     is_dropoff = ((r, c) == env_state.dropoff_zones[env_state.dropoff_id])
 
@@ -544,6 +602,8 @@ with tab_demo:
                         cell_s = S_PICKUP
                     elif is_dropoff:
                         cell_s = S_DROPOFF
+                    elif is_mud:
+                        cell_s = S_MUD
                     else:
                         cell_s = S_CELL
 
@@ -551,6 +611,8 @@ with tab_demo:
 
                     if is_shelf:
                         inner += f'<div style="{S_PUDDLE}"></div>'
+                    elif is_mud:
+                        inner += f'<span style="{S_ICON}">⚠️</span>'
 
                     elif is_pickup:
                         inner += f'<span style="{S_ICON}">🎁</span>'
@@ -589,7 +651,7 @@ with tab_demo:
                     render_html_grid(env, step, tot_reward),
                     unsafe_allow_html=True)
 
-                if isinstance(st.session_state.agent, HeuristicAgent):
+                if agent_type in ["Heuristic Agent", "Blind Heuristic Agent", "Static Path Agent", "Random Agent"]:
                     action = st.session_state.agent.choose_action(state)
                 else:
                     action = st.session_state.agent.choose_action(state, epsilon=0.0)
